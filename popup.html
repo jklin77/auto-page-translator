@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>自动翻译界面</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <span class="logo">译</span>
+      <div class="brand-text">
+        <h1>自动翻译界面</h1>
+        <p id="host">—</p>
+      </div>
+    </div>
+    <label class="switch" title="本站在打开时自动翻译">
+      <input type="checkbox" id="autoSite" />
+      <span class="slider"></span>
+    </label>
+  </header>
+
+  <div class="actions">
+    <button id="translate" class="btn primary">翻译此页面</button>
+    <button id="restore" class="btn ghost">还原原文</button>
+  </div>
+  <p id="status" class="status">正在检测页面…</p>
+
+  <section class="field">
+    <label for="engine">翻译引擎</label>
+    <select id="engine">
+      <option value="auto">自动（免费：Google → MyMemory）</option>
+      <option value="google">Google 免费接口</option>
+      <option value="mymemory">MyMemory 免费接口</option>
+      <option value="deepl">DeepL（自填 Key）</option>
+      <option value="openai">大模型 / OpenAI 兼容（自填 Key）</option>
+    </select>
+  </section>
+
+  <section class="field">
+    <label for="targetLang">目标语言</label>
+    <select id="targetLang">
+      <option value="zh-CN">简体中文</option>
+      <option value="zh-TW">繁体中文</option>
+    </select>
+  </section>
+
+  <section id="deeplBox" class="panel hidden">
+    <div class="field">
+      <label for="deeplKey">DeepL API Key</label>
+      <input id="deeplKey" type="password" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx" spellcheck="false" />
+    </div>
+  </section>
+
+  <section id="openaiBox" class="panel hidden">
+    <div class="field">
+      <label for="openaiBase">接口地址</label>
+      <input id="openaiBase" type="text" placeholder="https://api.openai.com/v1" spellcheck="false" />
+    </div>
+    <div class="field">
+      <label for="openaiModel">模型</label>
+      <input id="openaiModel" type="text" placeholder="gpt-4o-mini" spellcheck="false" />
+    </div>
+    <div class="field">
+      <label for="openaiKey">API Key</label>
+      <input id="openaiKey" type="password" placeholder="sk-..." spellcheck="false" />
+    </div>
+  </section>
+
+  <footer class="foot">
+    <label class="check"><input type="checkbox" id="autoAll" /> 所有英文页面自动翻译</label>
+    <label class="check"><input type="checkbox" id="translateAttrs" /> 同时翻译标题、输入框提示等属性</label>
+    <p class="hint">按 <kbd>Alt</kbd>+<kbd>T</kbd> 可快速翻译 / 还原当前页面。设置改动会立即保存。</p>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
