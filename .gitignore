@@ -1,0 +1,6 @@
+node_modules/
+.DS_Store
+Thumbs.db
+
+# 图标是生成物，用 node tools/make-icons.js 生成
+icons/*.png
