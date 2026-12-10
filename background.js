@@ -103,7 +103,7 @@ async function handleTranslate(msg) {
     return { ok: false, error: '还没填大模型 API Key' };
   }
 
-  const chain = engine === 'auto' ? ['google', 'mymemory'] : [engine];
+  const chain = engine === 'auto' ? (googleRecentlyFailed() ? ['mymemory'] : ['google', 'mymemory']) : [engine];
   let lastError = null;
   for (const name of chain) {
     try {
@@ -114,16 +114,28 @@ async function handleTranslate(msg) {
       lastError = new Error(name + ' 返回条数不匹配');
     } catch (e) {
       lastError = e;
+      if (name === 'google') markGoogleFailed();
       console.warn('[自动翻译] 引擎失败', name, e && e.message);
     }
   }
   return { ok: false, error: (lastError && lastError.message) || '没有可用的翻译引擎' };
 }
 
+/** 记住 Google 直连失败，10 分钟内不再重试，避免每批都等超时 */
+let googleFailedAt = 0;
+
+function markGoogleFailed() {
+  googleFailedAt = Date.now();
+}
+
+function googleRecentlyFailed() {
+  return googleFailedAt && Date.now() - googleFailedAt < 10 * 60 * 1000;
+}
+
 async function testEngine(msg) {
   const settings = await getSettings();
   const engine = msg.engine || settings.engine || 'auto';
-  const chain = engine === 'auto' ? ['google', 'mymemory'] : [engine];
+  const chain = engine === 'auto' ? (googleRecentlyFailed() ? ['mymemory'] : ['google', 'mymemory']) : [engine];
   for (const name of chain) {
     try {
       const out = await translateWith(name, ['Settings saved successfully'], 'zh-CN', settings);
@@ -166,22 +178,19 @@ async function googleTranslate(texts, target) {
       for (const t of batch) out.push(await googleOne(t, target));
       continue;
     }
-    try {
-      const joined = batch.join(SEP);
-      const url =
-        'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' +
-        encodeURIComponent(langCode(target)) +
-        '&dt=t&q=' +
-        encodeURIComponent(joined);
-      const data = await fetchJson(url);
-      const full = (data && data[0] ? data[0] : []).map((seg) => (seg && seg[0]) || '').join('');
-      const parts = full.split(/@@ATTSEP@@/);
-      if (parts.length === batch.length) {
-        out.push(...parts.map((p) => p.trim()));
-      } else {
-        for (const t of batch) out.push(await googleOne(t, target));
-      }
-    } catch (e) {
+    const joined = batch.join(SEP);
+    const url =
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' +
+      encodeURIComponent(langCode(target)) +
+      '&dt=t&q=' +
+      encodeURIComponent(joined);
+    const data = await fetchJson(url, null, 4000);
+    const full = (data && data[0] ? data[0] : []).map((seg) => (seg && seg[0]) || '').join('');
+    const parts = full.split(/@@ATTSEP@@/);
+    if (parts.length === batch.length) {
+      out.push(...parts.map((p) => p.trim()));
+    } else {
+      // 分隔符被翻译打乱，退回单条请求
       for (const t of batch) out.push(await googleOne(t, target));
     }
   }
@@ -194,28 +203,37 @@ async function googleOne(text, target) {
     encodeURIComponent(langCode(target)) +
     '&dt=t&q=' +
     encodeURIComponent(text);
-  const data = await fetchJson(url);
+  const data = await fetchJson(url, null, 4000);
   const full = (data && data[0] ? data[0] : []).map((seg) => (seg && seg[0]) || '').join('');
   if (!full) throw new Error('Google 返回为空');
   return full;
 }
 
-/** MyMemory 免费接口：单条上限较短，只适合做兜底 */
+/** MyMemory 免费接口：单条上限较短，只适合做兜底；小并发避免整页太慢 */
 async function myMemoryTranslate(texts, target) {
-  const out = [];
-  for (const text of texts) {
-    const q = text.slice(0, 480);
-    const url =
-      'https://api.mymemory.translated.net/get?q=' +
-      encodeURIComponent(q) +
-      '&langpair=' +
-      encodeURIComponent('en|' + langCode(target));
-    const data = await fetchJson(url);
-    const res = data && data.responseData && data.responseData.translatedText;
-    if (!res) throw new Error('MyMemory 无返回');
-    out.push(String(res));
-  }
+  const out = new Array(texts.length);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < texts.length) {
+      const index = cursor++;
+      out[index] = await myMemoryOne(texts[index], target);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
   return out;
+}
+
+async function myMemoryOne(text, target) {
+  const q = text.slice(0, 480);
+  const url =
+    'https://api.mymemory.translated.net/get?q=' +
+    encodeURIComponent(q) +
+    '&langpair=' +
+    encodeURIComponent('en|' + langCode(target));
+  const data = await fetchJson(url, null, 12000);
+  const res = data && data.responseData && data.responseData.translatedText;
+  if (!res) throw new Error('MyMemory 无返回');
+  return String(res);
 }
 
 /** DeepL：Key 以 :fx 结尾的是免费版接口 */
